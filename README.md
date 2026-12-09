@@ -93,6 +93,12 @@ python3 benchmark-download.py
 
 If the timer is active but the queues stay on HTB, check the interface names, the ingress redirect, and the service journal. If the queues return to HTB after a firmware upgrade, verify the same layout and rerun the installer.
 
+To test the installed script against two temporary WANs and a missing WAN, run the smoke test from your checkout. It uses a separate network namespace on the gateway and leaves the live queues alone.
+
+```sh
+ssh root@192.0.2.1 'sh -s' < tests/router-smoke.sh
+```
+
 ## ↩ Rollback
 
 Run this on the gateway to stop automatic conversion:

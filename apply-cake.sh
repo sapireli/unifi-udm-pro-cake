@@ -10,7 +10,14 @@ shape() {
     queues=$(tc qdisc show dev "$device") || return 1
     printf '%s\n' "$queues" | grep -Eq '^qdisc htb 1: root([[:space:]]|$)' || return 0
     rate=$(tc class show dev "$device" classid 1:1 |
-        awk '$1=="class" && $2=="htb" && $3=="1:1" && $4=="root" && $5=="rate" && $7=="ceil" && $6==$8 {print $6}')
+        awk '$1 == "class" && $2 == "htb" && $3 == "1:1" {
+            for (i = 4; i <= NF; i++) {
+                if ($i == "root") root = 1
+                if ($i == "rate") rate = $(i + 1)
+                if ($i == "ceil") ceil = $(i + 1)
+            }
+            if (root && rate == ceil) print rate
+        }')
     printf '%s\n' "$rate" | grep -Eq '^[0-9]+([.][0-9]+)?[KMG]?bit$' || return 1
     if [ -n "$6" ]; then
         rate=$6
