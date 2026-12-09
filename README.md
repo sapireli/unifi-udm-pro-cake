@@ -2,6 +2,8 @@
 
 **Keep UniFi Smart Queues in charge of WAN setup. Let CAKE do the shaping.**
 
+**First published:** December 9, 2026.
+
 ![Platform: UDM Pro](https://img.shields.io/badge/platform-UDM%20Pro-0559C9?logo=ubiquiti&logoColor=white)
 ![Queue: CAKE](https://img.shields.io/badge/queue-CAKE-DB2777)
 ![Installer: POSIX shell](https://img.shields.io/badge/installer-POSIX%20shell-374151)
@@ -17,7 +19,8 @@
 
 ## 🛠 Requirements
 
-- A UDM Pro with CAKE support in both the kernel and `tc`. Tested on **UniFi OS 6.0.19** with kernel **4.19.152-ui-alpine**.
+- **Verified baseline:** UDM Pro running **UniFi OS 6.0.19** and **UniFi Network 11.1.61**, with kernel **4.19.152-ui-alpine** and **iproute2 5.9.0**.
+- **Minimum versions:** The earliest independently confirmed CAKE support in the UDM Pro kernel and `tc` is **UniFi OS 6.0.7**. That is a lower compatibility reference for CAKE itself. This project has been tested end to end on the verified baseline above. The minimum UniFi Network version is unknown. Compatibility depends on the stock HTB Smart Queues and IFB redirect described below. [Independent UDM Pro CAKE compatibility notes](https://github.com/fbernier/udm-cake#will-it-work-on-my-model)
 - Root SSH access to the gateway and Smart Queues enabled for every selected WAN.
 - The defaults target `eth8` and UniFi’s matching `ifbeth8` download device on a DOCSIS connection. Check the WAN and download device names before installing.
 
