@@ -23,16 +23,15 @@ shape() {
         rate=$6
     fi
     printf '%s\n' "$rate" | grep -Eq '^[0-9]+([.][0-9]+)?[KMG]?bit$' || return 1
-    # DOCSIS framing plus allowance for one VLAN tag.
-    tc qdisc replace dev "$device" root cake bandwidth "$rate" overhead 22 mpu 64 noatm \
+    tc qdisc replace dev "$device" root cake bandwidth "$rate" overhead "$overhead" mpu "$mpu" noatm \
         nat "$direction" "$isolation" diffserv4 "$markings" "$ack_policy" || return 1
     printf 'CAKE on %s at %s\n' "$device" "$rate"
 }
 
 result=0
-# Each entry is WAN[:download-device[:upload-rate]].
+# Each entry is WAN[:download-device[:upload-rate[:framing]]].
 for profile in ${CAKE_WANS:-eth8}; do
-    IFS=: read -r wan download upload_rate <<EOF
+    IFS=: read -r wan download upload_rate framing <<EOF
 $profile
 EOF
     download=${download:-ifb$wan}
@@ -44,6 +43,17 @@ EOF
         result=1
         continue
     fi
+    case "${framing:-cable}" in
+        cable) overhead=22; mpu=64 ;;
+        cable-fast) overhead=42; mpu=84 ;;
+        fiber) overhead=44; mpu=84 ;;
+        cellular) overhead=38; mpu=84 ;;
+        *)
+            printf 'Unknown CAKE framing preset: %s\n' "$framing" >&2
+            result=1
+            continue
+            ;;
+    esac
     # Wait for UniFi to provision each WAN independently.
     filters=$(tc filter show dev "$wan" parent ffff: 2>/dev/null) || continue
     case "$filters" in

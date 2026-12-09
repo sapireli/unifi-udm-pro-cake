@@ -47,21 +47,31 @@ The installer copies the script to `/data/unifi-cake`, enables the systemd timer
 
 **Set rates in UniFi.** Start around 90% of the download and upload speeds your connection can consistently sustain, then adjust in small steps while measuring throughput and latency under load. A wired client gives the clearest result. The number printed by CAKE is the shaper rate with framing accounted for.
 
-**Match the link framing.** This setup uses 22 bytes of DOCSIS overhead, including allowance for a VLAN tag, and a 64-byte minimum packet size. Edit `apply-cake.sh` before deployment if your WAN needs different framing. [CAKE manual](https://man7.org/linux/man-pages/man8/tc-cake.8.html) · [OpenWrt SQM tuning](https://openwrt.org/docs/guide-user/network/traffic-shaping/sqm-details)
+**Match the link framing.** Choose a preset per WAN. Each uses `noatm` in both directions. The minimum packet unit (MPU) is the smallest size CAKE counts against the shaper.
+
+| Preset | Overhead | MPU | Use for |
+| --- | ---: | ---: | --- |
+| `cable` (default) | 22 B | 64 B | DOCSIS below 760 Mbps, with allowance for a VLAN tag |
+| `cable-fast` | 42 B | 84 B | DOCSIS at 760 Mbps or faster, with conservative Ethernet framing |
+| `fiber` | 44 B | 84 B | FTTH or metro Ethernet when the provider’s exact encapsulation is unknown |
+| `cellular` | 38 B | 84 B | Ethernet handoff from an LTE or 5G modem or router |
+
+The cellular preset accounts for the Ethernet handoff. Cellular radio overhead and capacity vary, so start with rates that hold up during busy periods and verify latency under load. The preset uses fixed rates from Smart Queues. For links with known framing that differs from the presets, adjust the relevant values in `apply-cake.sh`. [CAKE manual](https://man7.org/linux/man-pages/man8/tc-cake.8.html) · [OpenWrt SQM tuning](https://openwrt.org/docs/guide-user/network/traffic-shaping/sqm-details)
 
 ### Multiple WANs
 
 The default is `eth8`. To select more WANs, set `CAKE_WANS` in
 `/data/unifi-cake/settings.env` on the gateway. The installer preserves this
 file. Separate profiles with spaces. Each profile is
-`WAN[:DOWNLOAD_DEVICE[:UPLOAD_RATE]]`. If omitted, the download device
-defaults to `ifb` plus the WAN name, and upload follows the UniFi rate.
+`WAN[:DOWNLOAD_DEVICE[:UPLOAD_RATE[:FRAMING]]]`. Leave a field empty to
+use its default. The download device defaults to `ifb` plus the WAN
+name, upload follows the UniFi rate, and framing defaults to `cable`.
 
 ```sh
 # On the gateway
 install -d -m 755 /data/unifi-cake
 cat > /data/unifi-cake/settings.env <<'SETTINGS'
-CAKE_WANS="eth8 eth7"
+CAKE_WANS="eth8:::fiber eth7:::cellular"
 SETTINGS
 systemctl start unifi-cake.service
 ```
@@ -69,7 +79,10 @@ systemctl start unifi-cake.service
 For a first installation, create the settings file and run the installer
 instead of starting the service manually.
 
-For custom settings, use a profile such as `eth8:ifbeth8:21Mbit`.
+For a DOCSIS WAN with an explicit download device and upload cap, use
+`eth8:ifbeth8:21Mbit:cable`. After editing the framing on an already
+shaped WAN, reapply its Smart Queues settings in UniFi so the timer can
+rebuild CAKE with the new preset.
 Each WAN uses its own UniFi Smart Queues and ingress redirect. An interface
 that UniFi has yet to provision is skipped independently. If you remove a
 WAN from the list, reapply that WAN's Smart Queues settings to restore HTB.
@@ -93,7 +106,7 @@ python3 benchmark-download.py
 
 If the timer is active but the queues stay on HTB, check the interface names, the ingress redirect, and the service journal.
 
-To test the installed script against two temporary WANs and a missing WAN, run the smoke test from your checkout. It uses a separate network namespace on the gateway and leaves the live queues alone.
+To test the installed script with all framing presets and WAN selection, run the smoke test from your checkout. It uses a separate network namespace on the gateway and leaves the live queues alone.
 
 ```sh
 ssh root@192.0.2.1 'sh -s' < tests/router-smoke.sh
