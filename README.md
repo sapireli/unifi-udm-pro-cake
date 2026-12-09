@@ -6,7 +6,7 @@
 ![Queue: CAKE](https://img.shields.io/badge/queue-CAKE-DB2777)
 ![Installer: POSIX shell](https://img.shields.io/badge/installer-POSIX%20shell-374151)
 
-[Features](#-features) · [Requirements](#-requirements) · [Install](#-installation) · [Tune](#-tuning) · [Verify](#-verification) · [Roll back](#-rollback)
+[Features](#-features) · [Requirements](#-requirements) · [Install](#-installation) · [Tune](#-tuning) · [Verify](#-verification) · [Firmware upgrades](#-firmware-upgrades) · [Roll back](#-rollback)
 
 ## ⭐ Features
 
@@ -91,13 +91,32 @@ Both roots should show `cake` with `diffserv4`. Watch the `pkts` row while traff
 python3 benchmark-download.py
 ```
 
-If the timer is active but the queues stay on HTB, check the interface names, the ingress redirect, and the service journal. If the queues return to HTB after a firmware upgrade, verify the same layout and rerun the installer.
+If the timer is active but the queues stay on HTB, check the interface names, the ingress redirect, and the service journal.
 
 To test the installed script against two temporary WANs and a missing WAN, run the smoke test from your checkout. It uses a separate network namespace on the gateway and leaves the live queues alone.
 
 ```sh
 ssh root@192.0.2.1 'sh -s' < tests/router-smoke.sh
 ```
+
+## 🔄 Firmware upgrades
+
+UniFi OS upgrades can reset custom units under `/etc/systemd/system` even when they keep the files and settings under `/data`. After upgrading, check the timer and WAN queues. If the CAKE units are missing, restore them from the gateway's existing copy. This needs no download or package installation. [UDM Pro upgrade testing through UniFi OS 6.0.19](https://github.com/scttfrdmn/udm-pro-timemachine#what-firmware-updates-actually-reset-v5x-and-v6x)
+
+```sh
+ssh root@192.0.2.1 /data/unifi-cake/restore.sh
+```
+
+If `/data/unifi-cake` is missing, rerun `./install.sh` from the checkout. If the new firmware changes the Smart Queues layout, check the interface names and redirect before reapplying.
+
+Gateways with an existing [udm-boot runner](https://github.com/unifi-utilities/unifi-common) can optionally invoke the restore script at boot:
+
+```sh
+# On the gateway, with udm-boot already installed and enabled
+ln -s /data/unifi-cake/restore.sh /data/on_boot.d/90-unifi-cake.sh
+```
+
+Automatic recovery depends on the runner surviving the upgrade. If the upgrade clears the runner's unit too, use the SSH restore command. The restore path was tested by removing and recreating the CAKE units on UniFi OS 6.0.19.
 
 ## ↩ Rollback
 
@@ -106,6 +125,8 @@ Run this on the gateway to stop automatic conversion:
 ```sh
 systemctl disable --now unifi-cake.timer
 ```
+
+If you enabled the optional boot hook, remove `/data/on_boot.d/90-unifi-cake.sh` before rebooting.
 
 Reapply the WAN Smart Queues settings in UniFi or reboot the gateway. Verify that both root queues show HTB again.
 
