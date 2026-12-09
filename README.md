@@ -6,7 +6,7 @@
 ![Queue: CAKE](https://img.shields.io/badge/queue-CAKE-DB2777)
 ![Installer: POSIX shell](https://img.shields.io/badge/installer-POSIX%20shell-374151)
 
-[Features](#-features) · [Requirements](#-requirements) · [Install](#-installation) · [Tune](#-tuning) · [Verify](#-verification) · [Firmware upgrades](#-firmware-upgrades) · [Roll back](#-rollback)
+[Features](#-features) · [Requirements](#-requirements) · [Install](#-installation) · [Link framing](#link-framing) · [Verify](#-verification) · [Firmware upgrades](#-firmware-upgrades) · [Roll back](#-rollback)
 
 ## ⭐ Features
 
@@ -47,7 +47,9 @@ The installer copies the script to `/data/unifi-cake`, enables the systemd timer
 
 **Set rates in UniFi.** Start around 90% of the download and upload speeds your connection can consistently sustain, then adjust in small steps while measuring throughput and latency under load. A wired client gives the clearest result. The number printed by CAKE is the shaper rate with framing accounted for.
 
-**Match the link framing.** Choose a preset per WAN. Each uses `noatm` in both directions. The minimum packet unit (MPU) is the smallest size CAKE counts against the shaper.
+### Link framing
+
+Choose a preset per WAN. Each uses `noatm` in both directions. The minimum packet unit (MPU) is the smallest size CAKE counts against the shaper.
 
 | Preset | Overhead | MPU | Use for |
 | --- | ---: | ---: | --- |
@@ -57,6 +59,17 @@ The installer copies the script to `/data/unifi-cake`, enables the systemd timer
 | `cellular` | 38 B | 84 B | Ethernet handoff from an LTE or 5G modem or router |
 
 The cellular preset accounts for the Ethernet handoff. Cellular radio overhead and capacity vary, so start with rates that hold up during busy periods and verify latency under load. The preset uses fixed rates from Smart Queues. For links with known framing that differs from the presets, adjust the relevant values in `apply-cake.sh`. [CAKE manual](https://man7.org/linux/man-pages/man8/tc-cake.8.html) · [OpenWrt SQM tuning](https://openwrt.org/docs/guide-user/network/traffic-shaping/sqm-details)
+
+Choose one example for `/data/unifi-cake/settings.env` and substitute your WAN interface name.
+
+```sh
+CAKE_WANS="eth8:::cable"      # DOCSIS below 760 Mbps
+CAKE_WANS="eth8:::cable-fast" # DOCSIS at 760 Mbps or faster
+CAKE_WANS="eth8:::fiber"      # FTTH or metro Ethernet
+CAKE_WANS="eth8:::cellular"   # Ethernet-connected LTE or 5G modem
+```
+
+For a live WAN, reapply its Smart Queues settings in UniFi after changing the preset. Check the `overhead` and `mpu` values in `tc qdisc show` once the timer has run.
 
 ### Multiple WANs
 
