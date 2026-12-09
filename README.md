@@ -1,0 +1,108 @@
+# 🍰 CAKE for UniFi Dream Machine Pro
+
+**Keep UniFi Smart Queues in charge of WAN setup. Let CAKE do the shaping.**
+
+![Platform: UDM Pro](https://img.shields.io/badge/platform-UDM%20Pro-0559C9?logo=ubiquiti&logoColor=white)
+![Queue: CAKE](https://img.shields.io/badge/queue-CAKE-DB2777)
+![Installer: POSIX shell](https://img.shields.io/badge/installer-POSIX%20shell-374151)
+
+[Features](#-features) · [Requirements](#-requirements) · [Install](#-installation) · [Tune](#-tuning) · [Verify](#-verification) · [Roll back](#-rollback)
+
+## ⭐ Features
+
+- Replaces the stock HTB and fq_codel trees with CAKE in both directions on each selected WAN.
+- Uses Diffserv4 and NAT-aware per-device fairness. Download CAKE classifies packets before clearing their DSCP marks. Upload CAKE filters redundant TCP ACKs.
+- Keeps UniFi’s ingress redirect and reads the rates from the Smart Queues it provisions.
+- Reapplies CAKE after reboot or WAN reprovisioning through a systemd timer. The timer checks every 30 seconds.
+
+## 🛠 Requirements
+
+- A UDM Pro with CAKE support in both the kernel and `tc`. Tested on **UniFi OS 6.0.19** with kernel **4.19.152-ui-alpine**.
+- Root SSH access to the gateway and Smart Queues enabled for every selected WAN.
+- The defaults target `eth8` and UniFi’s matching `ifbeth8` download device on a DOCSIS connection. Check the WAN and download device names before installing.
+
+## 💾 Installation
+
+**1. Confirm UniFi’s queue layout.** SSH to the gateway and run these commands. Substitute the actual WAN interface if needed.
+
+```sh
+tc qdisc show dev eth8
+tc qdisc show dev ifbeth8
+tc filter show dev eth8 parent ffff:
+```
+
+On a stock setup, look for an HTB root on both devices and a redirect from the WAN to the download device.
+
+**2. Install from your computer.** Replace the example address with your gateway’s address. SSH will prompt for credentials if a key is unavailable.
+
+```sh
+git clone https://github.com/sapireli/unifi-udm-pro-cake.git
+cd unifi-udm-pro-cake
+./install.sh root@192.0.2.1
+```
+
+The installer copies the script to `/data/unifi-cake`, enables the systemd timer, and prints the active CAKE queues. Use the same command after pulling updates. If CAKE is already attached when you change a queue option, reapply the WAN Smart Queues settings in UniFi to rebuild the queues. The timer will convert them using the updated options.
+
+## ⚙ Tuning
+
+**Set rates in UniFi.** Start around 90% of the download and upload speeds your connection can consistently sustain, then adjust in small steps while measuring throughput and latency under load. A wired client gives the clearest result. The number printed by CAKE is the shaper rate with framing accounted for.
+
+**Match the link framing.** This setup uses 22 bytes of DOCSIS overhead, including allowance for a VLAN tag, and a 64-byte minimum packet size. Edit `apply-cake.sh` before deployment if your WAN needs different framing. [CAKE manual](https://man7.org/linux/man-pages/man8/tc-cake.8.html) · [OpenWrt SQM tuning](https://openwrt.org/docs/guide-user/network/traffic-shaping/sqm-details)
+
+### Multiple WANs
+
+The default is `eth8`. To select more WANs, set `CAKE_WANS` in
+`/data/unifi-cake/settings.env` on the gateway. The installer preserves this
+file. Separate profiles with spaces. Each profile is
+`WAN[:DOWNLOAD_DEVICE[:UPLOAD_RATE]]`. If omitted, the download device
+defaults to `ifb` plus the WAN name, and upload follows the UniFi rate.
+
+```sh
+# On the gateway
+install -d -m 755 /data/unifi-cake
+cat > /data/unifi-cake/settings.env <<'SETTINGS'
+CAKE_WANS="eth8 eth7"
+SETTINGS
+systemctl start unifi-cake.service
+```
+
+For a first installation, create the settings file and run the installer
+instead of starting the service manually.
+
+For custom settings, use a profile such as `eth8:ifbeth8:21Mbit`.
+Each WAN uses its own UniFi Smart Queues and ingress redirect. An interface
+that UniFi has yet to provision is skipped independently. If you remove a
+WAN from the list, reapply that WAN's Smart Queues settings to restore HTB.
+
+## 🔍 Verification
+
+On the gateway, check the timer and the queues. Replace the device names if you configured another WAN.
+
+```sh
+systemctl is-active unifi-cake.timer
+tc -s qdisc show dev eth8
+tc -s qdisc show dev ifbeth8
+journalctl -u unifi-cake.service -b --no-pager
+```
+
+Both roots should show `cake` with `diffserv4`. Watch the `pkts` row while traffic flows. The Bulk, Video, and Voice counters reflect the DSCP markings that reach CAKE, so ordinary unmarked traffic goes into Best Effort. Optional throughput smoke test from a client with Python 3 and curl:
+
+```sh
+python3 benchmark-download.py
+```
+
+If the timer is active but the queues stay on HTB, check the interface names, the ingress redirect, and the service journal. If the queues return to HTB after a firmware upgrade, verify the same layout and rerun the installer.
+
+## ↩ Rollback
+
+Run this on the gateway to stop automatic conversion:
+
+```sh
+systemctl disable --now unifi-cake.timer
+```
+
+Reapply the WAN Smart Queues settings in UniFi or reboot the gateway. Verify that both root queues show HTB again.
+
+## 🙌 Acknowledgements
+
+The queue replacement approach follows [Keljian’s UniFi CAKE project](https://github.com/Keljian/unifi-cake-sqm). The use of CAKE for both rate shaping and priority tiers follows the same model as [OpenWrt’s layer_cake.qos](https://github.com/tohojo/sqm-scripts/blob/main/src/layer_cake.qos). This is a community project for UniFi gateways.

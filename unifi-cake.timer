@@ -1,0 +1,10 @@
+[Unit]
+Description=Restore CAKE after boot and UniFi WAN reprovisioning
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
